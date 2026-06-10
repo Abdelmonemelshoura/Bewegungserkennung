@@ -1,0 +1,14 @@
+close all
+clc
+
+imds = imageDatastore(gTruth.imageFilename);
+blds = boxLabelDatastore(gTruth(:,2));
+imageFile = '1.jpg';
+boxes = blds.LabelData{1};
+labels = blds.LabelData{1, 2};
+photo = imread(imageFile);
+masks = poly2mask(gTruth.wass{1,1}{1,1}(:,1), gTruth.wass{1,1}{1,1}(:,1), size(photo,1), size(photo,2));
+
+clear blds gTruth imds photo
+filepath = fullfile('C:\Users\abdel\Downloads\wasserkocher\train_seg_RCNN_v0','1.jpg.mat');
+save(filepath)

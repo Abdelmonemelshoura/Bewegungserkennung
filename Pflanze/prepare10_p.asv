@@ -1,0 +1,14 @@
+close all
+clc
+load("gTruth_p.mat");
+imds = imageDatastore(gTruth.imageFilename);
+blds = boxLabelDatastore(gTruth(:,2));
+imageFile = 'p10.jpg';
+boxes = blds.LabelData{1};
+labels = blds.LabelData{1, 2};
+photo = imread(imageFile);
+masks = poly2mask(double(gTruth.pfn{1,1}(:,1), gTruth.pfn{1,1}(:,2), size(photo,1), size(photo,2));
+
+clear blds gTruth imds photo
+filepath = fullfile('C:\Users\abdel\Downloads\Pflanze\train_seg_RCNN_v0','p10.jpg.mat');
+save(filepath)

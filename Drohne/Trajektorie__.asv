@@ -1,0 +1,96 @@
+clc; clear; close all;
+
+% Stereo-Parameter laden
+load('stereoParams_D.mat');
+
+% Anzahl der Stereo-Bildpaare
+numFrames = 4;
+trajectory3D = [];
+
+% 1. Hintergrundmodellierung (Median über alle Frames)
+leftBackground = []; 
+rightBackground = [];
+
+for i = 1:numFrames
+    leftImg = im2double(imread(sprintf('L_%d.jpg', i)));
+    rightImg = im2double(imread(sprintf('R_%d.jpg', i)));
+    
+    % Bilder entzerren
+    [leftUndist, rightUndist] = rectifyStereoImages(leftImg, rightImg, stereoParams_D);
+    
+    % Graustufenkonvertierung
+    leftGray = rgb2gray(leftUndist);
+    rightGray = rgb2gray(rightUndist);
+    
+    % Bilder sammeln
+    leftBackground = cat(3, leftBackground, leftGray);
+    rightBackground = cat(3, rightBackground, rightGray);
+end
+
+% Median-Hintergrund berechnen
+bgLeft = median(leftBackground, 3);
+bgRight = median(rightBackground, 3);
+
+% 2. Drohnen-Erkennung und Triangulation
+for i = 1:numFrames
+    % Bilder laden und entzerren
+    leftImg = im2double(imread(sprintf('L_%d.jpg', i)));
+    rightImg = im2double(imread(sprintf('R_%d.jpg', i)));
+    [leftUndist, rightUndist] = rectifyStereoImages(leftImg, rightImg, stereoParams_D);
+    
+    % Graustufenkonvertierung
+    leftGray = rgb2gray(leftUndist);
+    rightGray = rgb2gray(rightUndist);
+    
+    % --- Automatische Drohnen-Erkennung ---
+    % a) Hintergrundsubtraktion
+    diffLeft = imabsdiff(leftGray, bgLeft);
+    diffRight = imabsdiff(rightGray, bgRight);
+    
+    % b) Schwellwertbildung
+    thresh = 0.2;
+    binLeft = imbinarize(diffLeft, thresh);
+    binRight = imbinarize(diffRight, thresh);
+    
+    % c) Morphologische Operationen
+    cleanLeft = bwareaopen(binLeft, 500);
+    cleanRight = bwareaopen(binRight, 500);
+    
+    % d) Schwerpunkt berechnen
+    statsL = regionprops(cleanLeft, 'Centroid', 'Area');
+    statsR = regionprops(cleanRight, 'Centroid', 'Area');
+    
+    % Wähle größte Region als Drohne
+    centroidL = [NaN NaN];
+    centroidR = [NaN NaN];
+    if ~isempty(statsL)
+        [~, idxL] = max([statsL.Area]);
+        centroidL = statsL(idxL).Centroid;
+    end
+    if ~isempty(statsR)
+        [~, idxR] = max([statsR.Area]);
+        centroidR = statsR(idxR).Centroid;
+    end
+
+    % 3D-Rekonstruktion
+    point3D = triangulate(centroidL, centroidR, stereoParams_D);
+    trajectory3D = [trajectory3D; point3D];
+    
+    % Visualisierung: komplettes entzerrtes Bild + erkannter Punkt
+    figure(1); 
+    subplot(1,2,1); imshow(leftUndist); hold on;
+    plot(centroidL(1), centroidL(2), 'r+', 'MarkerSize', 15);
+    title(sprintf('Frame %d - Links', i));
+    
+    subplot(1,2,2); imshow(rightUndist); hold on;
+    plot(centroidR(1), centroidR(2), 'r+', 'MarkerSize', 15);
+    title(sprintf('Frame %d - Rechts', i));
+    pause(0.1);
+end
+
+% 3D-Trajektorie plotten
+figure(2);
+plot3(trajectory3D(:,1), trajectory3D(:,2), trajectory3D(:,3), '-o', 'LineWidth', 2);
+xlabel('X [cm]'); ylabel('Y [cm]'); zlabel('Z [cm]');
+title('Automatische 3D-Trajektorie der Drohne');
+grid on; axis equal;
